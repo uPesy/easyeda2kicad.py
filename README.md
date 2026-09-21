@@ -59,8 +59,12 @@ After installation, run `easyeda2kicad` from the same KiCad Command Prompt.
 ## 💻 Usage
 
 ```bash
-# For symbol + footprint + 3d model (with --full argument)
+# For symbol + footprint + 3d model (KiCad 10 by default)
 easyeda2kicad --full --lcsc_id=C2040
+# Explicit KiCad 10 output to a new library
+easyeda2kicad --full --lcsc_id=C2040 --kicad-version 10 --output ./my_kicad10_lib
+# Previous output format
+easyeda2kicad --full --lcsc_id=C2040 --kicad-version legacy
 # For symbol + footprint + 3d model
 easyeda2kicad --symbol --footprint --3d --lcsc_id=C2040
 # For symbol + footprint
@@ -77,7 +81,7 @@ easyeda2kicad --full --lcsc_id C2040 C20197 C163691
 
 By default, all libraries are saved in `~/Documents/Kicad/easyeda2kicad/` (Linux/macOS) or `C:/Users/your_name/Documents/Kicad/easyeda2kicad/` (Windows), with:
 
-- `easyeda2kicad.kicad_sym` file for symbol library (KiCad v6+)
+- `easyeda2kicad.kicad_sym` file for symbol library (KiCad 10 by default; v6+ with `--kicad-version legacy`)
 - `easyeda2kicad.pretty/` folder for footprint libraries
 - `easyeda2kicad.3dshapes/` folder for 3D models (`.wrl` and `.step` format)
 
@@ -97,6 +101,33 @@ Use `--overwrite` to replace an existing symbol, footprint, or 3D model already 
 
 ```bash
 easyeda2kicad --full --lcsc_id=C2040 --output ~/libs/my_lib --overwrite
+```
+
+### Output format selection
+
+Native KiCad 10 output is the default (equivalent to `--kicad-version 10`).
+The converter writes modern
+`(footprint ...)` files (format `20260206`) with property fields, stroke definitions,
+three-point arcs, and explicit fill/hide flags. New symbol libraries use format
+`20251024`, including KiCad 10 property syntax. KiCad is not required to run the
+converter. The WRL/STEP models and SVG previews are independent of this option.
+
+Use `--kicad-version legacy` to preserve the previous behavior:
+legacy `(module ...)` footprints, KiCad 6 format for new symbol libraries, and
+automatic format detection when appending symbols to an existing library. It is
+not a request to downgrade an existing library or to produce KiCad 5 symbols.
+
+KiCad 10 symbol output must go into a new library or an existing KiCad 10 library.
+If an existing symbol library has a different format, the command fails before
+downloading or writing components. Choose a separate `--output` path or upgrade
+the library using KiCad first. `--overwrite` replaces individual components; it
+does not migrate the rest of a library.
+
+To run this modified checkout rather than the published PyPI package:
+
+```bash
+python -m pip install -e .
+easyeda2kicad --full --lcsc_id=C2040 --kicad-version 10 --output ./my_kicad10_lib
 ```
 
 ### Project-relative 3D model paths

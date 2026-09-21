@@ -126,6 +126,7 @@ class KiFootprintPad:
     drill: str
     orientation: float
     polygon: str
+    polygon_points: list[tuple[float, float]] = field(default_factory=list)
 
 
 # ---------------- TRACK ----------------

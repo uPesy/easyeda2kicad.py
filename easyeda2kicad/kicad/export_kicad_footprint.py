@@ -8,6 +8,8 @@ from pathlib import Path
 
 # Local imports
 from ..easyeda.parameters_easyeda import EeFootprint, EeFootprintSolidRegion
+from .footprint_v10 import serialize_footprint
+from .format_version import KicadVersion
 from .parameters_kicad_footprint import (
     KI_ARC,
     KI_CIRCLE,
@@ -280,7 +282,12 @@ def _convert_solid_region(
 
 
 class ExporterFootprintKicad:
-    def __init__(self, footprint: EeFootprint):
+    def __init__(
+        self,
+        footprint: EeFootprint,
+        kicad_version: KicadVersion | str = KicadVersion.v10,
+    ):
+        self.kicad_version = KicadVersion(kicad_version)
         self.input = footprint
         if not isinstance(self.input, EeFootprint):
             logging.error("Unsupported conversion")
@@ -375,12 +382,15 @@ class ExporterFootprintKicad:
                     ki_pad.orientation = 0
 
                     # Generate polygon with coordinates relative to the base pad's position.
-                    path = "".join(
-                        "(xy {:.6f} {:.6f})".format(
+                    ki_pad.polygon_points = [
+                        (
                             point_list[i] - self.input.bbox.x - ki_pad.pos_x,
                             point_list[i + 1] - self.input.bbox.y - ki_pad.pos_y,
                         )
                         for i in range(0, len(point_list), 2)
+                    ]
+                    path = "".join(
+                        f"(xy {x:.6f} {y:.6f})" for x, y in ki_pad.polygon_points
                     )
                     ki_pad.polygon = (
                         "\n\t\t(primitives \n\t\t\t(gr_poly \n\t\t\t\t(pts"
@@ -588,6 +598,14 @@ class ExporterFootprintKicad:
         model_3d_path: str,
         model_3d_extension: str = "wrl",
     ) -> None:
+        if self.kicad_version == KicadVersion.v10:
+            content = serialize_footprint(
+                self.output, model_3d_path, model_3d_extension
+            )
+            path = Path(footprint_full_path)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content, encoding="utf-8")
+            return
         ki = self.output
         ki_lib = ""
 

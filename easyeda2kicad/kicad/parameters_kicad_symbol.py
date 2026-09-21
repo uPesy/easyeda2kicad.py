@@ -8,6 +8,8 @@ import textwrap
 from dataclasses import dataclass, field, fields
 from enum import Enum, auto
 
+from .format_version import quote
+
 
 # .kicad_sym file format versions — each constant marks a breaking schema change.
 # KiCad 6.0   baseline: arc start/mid/end, property id field
@@ -117,6 +119,9 @@ def _make_property(
         id_part = f"\n          (id {id_})"
 
     if version >= KICAD_SYM_VERSION_20251024:
+        # Properties may contain quotes, backslashes, or multiline descriptions.
+        key = quote(key)[1:-1]
+        value = quote(value)[1:-1]
         hide_token = "\n          (hide yes)" if hide else ""
         effects = f"(effects (font (size {font_size} {font_size}) {style}))"
     else:
