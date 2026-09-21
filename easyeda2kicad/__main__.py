@@ -20,7 +20,8 @@ from .easyeda.easyeda_svg_renderer import render_footprint_svg, render_symbol_sv
 from .easyeda.parameters_easyeda import EeSymbol
 from .kicad.export_kicad_3d_model import Exporter3dModelKicad
 from .kicad.export_kicad_footprint import ExporterFootprintKicad
-from .kicad.export_kicad_symbol import ExporterSymbolKicad
+from .kicad.export_kicad_symbol import ExporterSymbolKicad, check_symbol_lib_version
+from .kicad.format_version import KICAD10_SYMBOL_VERSION, KicadVersion
 
 
 def parse_custom_fields(custom_field_args: list[str]) -> dict[str, str]:
@@ -91,6 +92,13 @@ def get_parser() -> argparse.ArgumentParser:
         metavar="file.kicad_sym",
         help="Output file",
         type=str,
+    )
+
+    parser.add_argument(
+        "--kicad-version",
+        choices=[version.value for version in KicadVersion],
+        default=KicadVersion.v10.value,
+        help="Output format: 10 writes KiCad 10 symbols and footprints (default); legacy preserves the previous output behavior",
     )
 
     parser.add_argument(
@@ -197,6 +205,15 @@ def valid_arguments(arguments: dict[str, Any]) -> bool:
 
     arguments["output"] = str(base_folder / lib_name)
 
+    if arguments["symbol"] and arguments.get("kicad_version", "10") == KicadVersion.v10:
+        try:
+            check_symbol_lib_version(
+                f"{arguments['output']}.kicad_sym", KICAD10_SYMBOL_VERSION
+            )
+        except ValueError as err:
+            logging.error(str(err))
+            return False
+
     return True
 
 
@@ -212,6 +229,7 @@ def _process_component(
         return False
 
     output = arguments["output"]
+    kicad_version = KicadVersion(arguments.get("kicad_version", "10"))
 
     if arguments["symbol"]:
         # ---------------- SYMBOL ----------------
@@ -223,6 +241,9 @@ def _process_component(
             symbol=easyeda_symbol,
             lib_path=lib_path,
             custom_fields=arguments["custom_fields"],
+            version=KICAD10_SYMBOL_VERSION
+            if kicad_version == KicadVersion.v10
+            else None,
         )
         if not exporter.save_to_lib(
             lib_path=lib_path,
@@ -266,7 +287,9 @@ def _process_component(
         else:
             model_3d_path = Path(f"{output}.3dshapes").as_posix()
         footprint_filename = f"{easyeda_footprint.info.name}.kicad_mod"
-        ExporterFootprintKicad(footprint=easyeda_footprint).export(
+        ExporterFootprintKicad(
+            footprint=easyeda_footprint, kicad_version=kicad_version
+        ).export(
             footprint_full_path=str(footprint_path / footprint_filename),
             model_3d_path=model_3d_path,
         )

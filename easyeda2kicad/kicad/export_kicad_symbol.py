@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Sequence
 
 # Local imports
-from .._version import GENERATOR_URL
+from .._version import GENERATOR_URL, __version__
 from ..easyeda.parameters_easyeda import (
     EasyedaPinType,
     EeSymbol,
@@ -24,6 +24,7 @@ from ..easyeda.parameters_easyeda import (
     EeSymbolText,
 )
 from ..easyeda.svg_path_parser import SvgPathEllipticalArc, SvgPathMoveTo
+from .format_version import KICAD10_SYMBOL_VERSION, quote
 from .parameters_kicad_symbol import (
     KICAD_SYM_VERSIONS_SORTED,
     KiPinStyle,
@@ -82,6 +83,20 @@ def id_already_in_symbol_lib(lib_path: str, component_name: str) -> bool:
     return False
 
 
+def check_symbol_lib_version(lib_path: str, version: int) -> None:
+    """Do not append a different schema under an existing library's header."""
+    path = Path(lib_path)
+    if not path.is_file():
+        return
+    match = re.search(r"\(version\s+(\d+)\)", path.read_text(encoding="utf-8"))
+    if match is None or int(match.group(1)) != version:
+        raise ValueError(
+            f"Symbol library {lib_path} does not use format {version}. "
+            "Choose a new --output library or upgrade the existing library with KiCad first. "
+            "--overwrite replaces components; it does not convert whole libraries."
+        )
+
+
 def write_component_in_symbol_lib_file(
     lib_path: str,
     component_name: str,
@@ -91,8 +106,14 @@ def write_component_in_symbol_lib_file(
 ) -> None:
     """Write a symbol into the library, replacing it if it already exists."""
     if not Path(lib_path).is_file():
+        generator_info = f"(generator {generator})"
+        if version >= KICAD10_SYMBOL_VERSION:
+            generator_info = (
+                f"(generator {quote(generator)})\n"
+                f"  (generator_version {quote(__version__)})"
+            )
         Path(lib_path).write_text(
-            f"(kicad_symbol_lib\n  (version {version})\n  (generator {generator})\n)",
+            f"(kicad_symbol_lib\n  (version {version})\n  {generator_info}\n)",
             encoding="utf-8",
         )
         logging.debug(f"Created symbol lib: {lib_path}")
@@ -103,7 +124,7 @@ def write_component_in_symbol_lib_file(
     if re.search(pattern, current, flags=re.DOTALL):
         # Symbol exists — replace it
         new_lib = re.sub(
-            pattern, component_content.rstrip("\n"), current, flags=re.DOTALL
+            pattern, lambda _: component_content.rstrip("\n"), current, flags=re.DOTALL
         )
     else:
         # Symbol is new — insert before closing parenthesis
@@ -663,6 +684,7 @@ class ExporterSymbolKicad:
         custom_fields: dict[str, str] | None = None,
     ) -> None:
         self.input: EeSymbol = symbol
+        self.explicit_version = version
         self.version = (
             version if version is not None else read_symbol_lib_version(lib_path)
         )
@@ -699,6 +721,8 @@ class ExporterSymbolKicad:
 
         Returns False if the symbol already exists and overwrite is False.
         """
+        if self.explicit_version is not None:
+            check_symbol_lib_version(lib_path, self.explicit_version)
         already_exists = id_already_in_symbol_lib(
             lib_path=lib_path, component_name=self.input.info.name
         )
