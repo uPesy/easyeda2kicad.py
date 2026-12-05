@@ -449,6 +449,39 @@ class KiSymbolArc:
 
 
 # ---------------- BEZIER CURVE ----------------
+def _sample_cubic_bezier(
+    points: list[list[float]], segments: int = 16
+) -> list[list[float]]:
+    """Sample a 4-point cubic Bezier curve into a polyline approximation."""
+    if len(points) != 4 or segments < 1:
+        if not points:
+            return [[0.0, 0.0], [0.0, 0.0]]
+        if len(points) == 1:
+            return [points[0], points[0]]
+        return [points[0], points[-1]]
+    p0, p1, p2, p3 = points
+    sampled: list[list[float]] = []
+    for i in range(segments + 1):
+        t = i / segments
+        u = 1.0 - t
+        u2 = u * u
+        t2 = t * t
+        x = (
+            u2 * u * p0[0]
+            + 3.0 * u2 * t * p1[0]
+            + 3.0 * u * t2 * p2[0]
+            + t2 * t * p3[0]
+        )
+        y = (
+            u2 * u * p0[1]
+            + 3.0 * u2 * t * p1[1]
+            + 3.0 * u * t2 * p2[1]
+            + t2 * t * p3[1]
+        )
+        sampled.append([x, y])
+    return sampled
+
+
 @dataclass
 class KiSymbolBezier:
     points: list[list[float]] = field(default_factory=list)
@@ -466,12 +499,12 @@ class KiSymbolBezier:
               (stroke (width {lw}) (type default))
               (fill (type {fill}))
             )"""
-        # Format < 20220914 has no (bezier ...) — emit straight line start→end
-        start = self.points[0] if self.points else [0, 0]
-        end = self.points[-1] if len(self.points) > 1 else start
+        # Format < 20220914 has no (bezier ...) — sample curve into a polyline
+        poly_pts = _sample_cubic_bezier(self.points)
+        fmt_poly_pts = " ".join(f"(xy {p[0]:.2f} {p[1]:.2f})" for p in poly_pts)
         return f"""
             (polyline
-              (pts (xy {start[0]:.2f} {start[1]:.2f}) (xy {end[0]:.2f} {end[1]:.2f}))
+              (pts {fmt_poly_pts})
               (stroke (width {lw}) (type default))
               (fill (type {fill}))
             )"""
