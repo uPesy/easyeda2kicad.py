@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 
 import pytest
 
@@ -209,13 +210,29 @@ def test_bezier_export_kicad7() -> None:
 
 
 def test_bezier_export_fallback_old_version() -> None:
-    # KiCad < 20220914: falls back to (polyline ...) with just start + end
+    # KiCad < 20220914: falls back to sampled (polyline ...) preserving curvature
     path = _make_path("M 400 300 C 402 295 408 295 410 300")
     _, bezs = convert_ee_paths([path], BBOX)
     out = bezs[0].export(KICAD_SYM_VERSION_20211014)
     assert "(polyline" in out
     assert "(bezier" not in out
-    assert out.count("(xy ") == 2
+    coords = [
+        (float(x), float(y)) for x, y in re.findall(r"\(xy ([-\d.]+) ([-\d.]+)\)", out)
+    ]
+    assert len(coords) == 17
+    assert any(abs(y) > 0.5 for _, y in coords)
+
+
+def test_bezier_export_fuse_c910846_wave() -> None:
+    # Real LCSC C910846 fuse PT path whose endpoints all lie at y=300
+    bbox = EeSymbolBbox(x=405.0, y=300.0)
+    path = _make_path("M 395 300 C 400 290 405 300 405 300 C 410 310 415 300 415 300")
+    _, bezs = convert_ee_paths([path], bbox)
+    assert len(bezs) == 2
+    out = "\n".join(b.export(KICAD_SYM_VERSION_20211014) for b in bezs)
+    ys = [float(y) for _, y in re.findall(r"\(xy ([-\d.]+) ([-\d.]+)\)", out)]
+    assert max(ys) > 0.5
+    assert min(ys) < -0.5
 
 
 # ---- convert_ee_polylines: fill_color closes polygon ----
