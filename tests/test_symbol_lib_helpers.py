@@ -181,3 +181,41 @@ def test_read_version_file_not_found() -> None:
 def test_read_version_none() -> None:
     """None as lib_path falls back to the oldest known version."""
     assert read_symbol_lib_version(None) == 20211014
+
+
+# ---- append to libraries with different line endings / trailing whitespace ----
+
+_TAIL_SYMBOL = """\
+
+  (symbol "TailComp"
+    (in_bom yes) (on_board yes)
+    (symbol "TailComp_0_1"
+    )
+  )
+"""
+
+
+@pytest.mark.parametrize(
+    "tail",
+    [
+        ")\n",       # ordinary LF, no trailing newline
+        ")\r\n",     # CRLF (KiCad on Windows)
+        ")\n\n",     # blank line after the closing parenthesis
+        ")  \n",     # trailing spaces
+    ],
+)
+def test_write_keeps_parentheses_balanced_for_any_library_tail(tmp_path: Path, tail: str) -> None:
+    """A stray tail used to leave the old closing parenthesis behind.
+
+    The writer must insert before the library's own closing parenthesis, not at a
+    fixed byte offset, so the file stays balanced whatever follows it.
+    """
+    lib = tmp_path / "tail.kicad_sym"
+    lib.write_bytes(
+        ("(kicad_symbol_lib\n\t(version 20241209)\n\t(generator \"x\")\n" + tail).encode()
+    )
+    write_component_in_symbol_lib_file(str(lib), "TailComp", _TAIL_SYMBOL)
+    content = lib.read_text(encoding="utf-8")
+    assert content.count("(") == content.count(")")
+    assert '"TailComp"' in content
+    assert content.rstrip().endswith(")")
